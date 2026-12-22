@@ -125,6 +125,44 @@ where
 
 impl<TA: Taps<TapType = f32>> Filter<f32, f32, f32> for PolyphaseResamplingFir<f32, f32, TA> {
     fn filter(&self, i: &[f32], o: &mut [f32]) -> (usize, usize, ComputationStatus) {
+        #[cfg(target_arch = "x86_64")]
+        if crate::avx2::has_avx2()
+            && self.interp > 0
+            && self.decim > 0
+            && let Some(taps) = self.taps.as_slice()
+            && taps.len() >= self.interp
+            && taps.len().is_multiple_of(self.interp)
+        {
+            let num_taps = taps.len() / self.interp;
+            let num_producable = ((i.len() + 1).saturating_sub(num_taps) * self.interp)
+                .saturating_sub(1)
+                / self.decim;
+            let num_producable = (num_producable / self.interp) * self.interp;
+            let (num_producable, status) = match num_producable.cmp(&o.len()) {
+                Ordering::Greater => (
+                    (o.len() / self.interp) * self.interp,
+                    ComputationStatus::InsufficientOutput,
+                ),
+                Ordering::Equal => (num_producable, ComputationStatus::BothSufficient),
+                Ordering::Less => (num_producable, ComputationStatus::InsufficientInput),
+            };
+            if num_producable.saturating_mul(self.decim) <= 1_073_741_824 {
+                let n = (num_producable / self.interp) * self.decim;
+                if num_producable > 0 {
+                    // SAFETY: AVX2 availability and slice length preconditions verified above.
+                    unsafe {
+                        crate::avx2::resamp_real(
+                            self.interp,
+                            self.decim,
+                            taps,
+                            i,
+                            &mut o[..num_producable],
+                        );
+                    }
+                }
+                return (n, num_producable, status);
+            }
+        }
         resampling_fir_kernel_core(
             self.interp,
             self.decim,
@@ -148,6 +186,44 @@ impl<TA: Taps<TapType = f32>> Filter<Complex<f32>, Complex<f32>, f32>
         i: &[Complex<f32>],
         o: &mut [Complex<f32>],
     ) -> (usize, usize, ComputationStatus) {
+        #[cfg(target_arch = "x86_64")]
+        if crate::avx2::has_avx2()
+            && self.interp > 0
+            && self.decim > 0
+            && let Some(taps) = self.taps.as_slice()
+            && taps.len() >= self.interp
+            && taps.len().is_multiple_of(self.interp)
+        {
+            let num_taps = taps.len() / self.interp;
+            let num_producable = ((i.len() + 1).saturating_sub(num_taps) * self.interp)
+                .saturating_sub(1)
+                / self.decim;
+            let num_producable = (num_producable / self.interp) * self.interp;
+            let (num_producable, status) = match num_producable.cmp(&o.len()) {
+                Ordering::Greater => (
+                    (o.len() / self.interp) * self.interp,
+                    ComputationStatus::InsufficientOutput,
+                ),
+                Ordering::Equal => (num_producable, ComputationStatus::BothSufficient),
+                Ordering::Less => (num_producable, ComputationStatus::InsufficientInput),
+            };
+            if num_producable.saturating_mul(self.decim) <= 536_870_912 {
+                let n = (num_producable / self.interp) * self.decim;
+                if num_producable > 0 {
+                    // SAFETY: AVX2 availability and slice length preconditions verified above.
+                    unsafe {
+                        crate::avx2::resamp_complex_real(
+                            self.interp,
+                            self.decim,
+                            taps,
+                            i,
+                            &mut o[..num_producable],
+                        );
+                    }
+                }
+                return (n, num_producable, status);
+            }
+        }
         resampling_fir_kernel_core(
             self.interp,
             self.decim,

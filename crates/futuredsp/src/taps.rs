@@ -17,6 +17,12 @@ pub trait Taps: Send {
     /// # Panics
     /// The invariant `index < num_taps()` must be upheld.
     fn get(&self, index: usize) -> Self::TapType;
+
+    /// Returns a contiguous slice of taps when backed by contiguous memory.
+    #[inline]
+    fn as_slice(&self) -> Option<&[Self::TapType]> {
+        None
+    }
 }
 
 impl<const N: usize, T> Taps for [Complex<T>; N]
@@ -32,6 +38,11 @@ where
     fn get(&self, index: usize) -> Complex<T> {
         debug_assert!(index < self.num_taps());
         unsafe { *self.get_unchecked(index) }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> Option<&[Complex<T>]> {
+        Some(&self[..])
     }
 }
 
@@ -49,6 +60,11 @@ where
         debug_assert!(index < self.num_taps());
         unsafe { *self.get_unchecked(index) }
     }
+
+    #[inline]
+    fn as_slice(&self) -> Option<&[Complex<T>]> {
+        Some(&self[..])
+    }
 }
 
 impl<const N: usize> Taps for [f32; N] {
@@ -61,6 +77,11 @@ impl<const N: usize> Taps for [f32; N] {
     fn get(&self, index: usize) -> f32 {
         debug_assert!(index < self.num_taps());
         unsafe { *self.get_unchecked(index) }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> Option<&[f32]> {
+        Some(&self[..])
     }
 }
 
@@ -75,6 +96,11 @@ impl<const N: usize> Taps for &[f32; N] {
         debug_assert!(index < self.num_taps());
         unsafe { *self.get_unchecked(index) }
     }
+
+    #[inline]
+    fn as_slice(&self) -> Option<&[f32]> {
+        Some(&self[..])
+    }
 }
 
 impl<const N: usize> Taps for [f64; N] {
@@ -88,6 +114,11 @@ impl<const N: usize> Taps for [f64; N] {
         debug_assert!(index < self.num_taps());
         unsafe { *self.get_unchecked(index) }
     }
+
+    #[inline]
+    fn as_slice(&self) -> Option<&[f64]> {
+        Some(&self[..])
+    }
 }
 
 impl<const N: usize> Taps for &[f64; N] {
@@ -100,6 +131,11 @@ impl<const N: usize> Taps for &[f64; N] {
     fn get(&self, index: usize) -> f64 {
         debug_assert!(index < self.num_taps());
         unsafe { *self.get_unchecked(index) }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> Option<&[f64]> {
+        Some(&self[..])
     }
 }
 
@@ -116,5 +152,10 @@ where
     fn get(&self, index: usize) -> T {
         debug_assert!(index < self.num_taps());
         unsafe { *self.get_unchecked(index) }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> Option<&[T]> {
+        Some(Vec::as_slice(self))
     }
 }
