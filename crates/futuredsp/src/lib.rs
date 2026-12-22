@@ -2,6 +2,8 @@
 #![warn(missing_docs)]
 #![no_std]
 
+#[cfg(target_arch = "x86_64")]
+extern crate std;
 #[macro_use]
 extern crate alloc;
 #[macro_use]
@@ -17,6 +19,8 @@ pub use polyphase_resampling_fir::PolyphaseResamplingFir;
 pub use rotator::Rotator;
 pub use taps::Taps;
 
+#[cfg(target_arch = "x86_64")]
+mod avx2;
 mod decimating_fir;
 mod fir;
 pub mod firdes;

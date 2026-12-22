@@ -94,6 +94,25 @@ mod inner {
 
     impl<TA: Taps<TapType = f32>> Filter<f32, f32, f32> for DecimatingFirFilter<f32, f32, TA> {
         fn filter(&self, i: &[f32], o: &mut [f32]) -> (usize, usize, ComputationStatus) {
+            #[cfg(target_arch = "x86_64")]
+            if crate::avx2::has_avx2()
+                && self.decimation > 0
+                && let Some(taps) = self.taps.as_slice()
+                && !taps.is_empty()
+            {
+                let filterable = (i.len() + 1).saturating_sub(taps.len());
+                let consumable = filterable / self.decimation;
+                let (n, status) = match consumable.cmp(&o.len()) {
+                    Ordering::Greater => (o.len(), ComputationStatus::InsufficientOutput),
+                    Ordering::Equal => (o.len(), ComputationStatus::BothSufficient),
+                    Ordering::Less => (consumable, ComputationStatus::InsufficientInput),
+                };
+                if n > 0 {
+                    // SAFETY: AVX2 availability and slice length preconditions verified above.
+                    unsafe { crate::avx2::decim_real(self.decimation, taps, i, &mut o[..n]) };
+                }
+                return (n * self.decimation, n, status);
+            }
             fir_kernel_core(
                 &self.taps,
                 i,
@@ -132,6 +151,27 @@ mod inner {
             i: &[Complex<f32>],
             o: &mut [Complex<f32>],
         ) -> (usize, usize, ComputationStatus) {
+            #[cfg(target_arch = "x86_64")]
+            if crate::avx2::has_avx2()
+                && self.decimation > 0
+                && let Some(taps) = self.taps.as_slice()
+                && !taps.is_empty()
+            {
+                let filterable = (i.len() + 1).saturating_sub(taps.len());
+                let consumable = filterable / self.decimation;
+                let (n, status) = match consumable.cmp(&o.len()) {
+                    Ordering::Greater => (o.len(), ComputationStatus::InsufficientOutput),
+                    Ordering::Equal => (o.len(), ComputationStatus::BothSufficient),
+                    Ordering::Less => (consumable, ComputationStatus::InsufficientInput),
+                };
+                if n > 0 {
+                    // SAFETY: AVX2 availability and slice length preconditions verified above.
+                    unsafe {
+                        crate::avx2::decim_complex_real(self.decimation, taps, i, &mut o[..n]);
+                    }
+                }
+                return (n * self.decimation, n, status);
+            }
             fir_kernel_core(
                 &self.taps,
                 i,
@@ -182,6 +222,27 @@ mod inner {
             i: &[Complex<f32>],
             o: &mut [Complex<f32>],
         ) -> (usize, usize, ComputationStatus) {
+            #[cfg(target_arch = "x86_64")]
+            if crate::avx2::has_avx2()
+                && self.decimation > 0
+                && let Some(taps) = self.taps.as_slice()
+                && !taps.is_empty()
+            {
+                let filterable = (i.len() + 1).saturating_sub(taps.len());
+                let consumable = filterable / self.decimation;
+                let (n, status) = match consumable.cmp(&o.len()) {
+                    Ordering::Greater => (o.len(), ComputationStatus::InsufficientOutput),
+                    Ordering::Equal => (o.len(), ComputationStatus::BothSufficient),
+                    Ordering::Less => (consumable, ComputationStatus::InsufficientInput),
+                };
+                if n > 0 {
+                    // SAFETY: AVX2 availability and slice length preconditions verified above.
+                    unsafe {
+                        crate::avx2::decim_complex_complex(self.decimation, taps, i, &mut o[..n]);
+                    }
+                }
+                return (n * self.decimation, n, status);
+            }
             fir_kernel_core(
                 &self.taps,
                 i,
