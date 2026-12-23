@@ -12,7 +12,7 @@ pub fn bessel_I0(x: f64) -> f64 {
     let mut addend = 1.;
     let mut sum = 1.;
     for j in 1.. {
-        addend = addend * base / (j * j) as f64;
+        addend *= base / (j * j) as f64;
         let old = sum;
         sum += addend;
         if sum == old || !sum.is_finite() {
@@ -465,5 +465,25 @@ where
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bessel_i0_finite_below_clip() {
+        assert_eq!(bessel_I0(0.0), 1.0);
+        assert!((bessel_I0(1.0) - 1.266_065_877_752_008_4).abs() < 1e-12);
+        // compute_llrs only falls back for arguments >= 709.
+        for x in [100.0, 500.0, 705.0, 706.0, 707.0, 708.0, 708.9] {
+            let v = bessel_I0(x);
+            assert!(v.is_finite(), "I0({x}) = {v}");
+            // asymptotic expansion, accurate to ~1e-9 relative at these arguments
+            let ln_ref = x - 0.5 * (2.0 * std::f64::consts::PI * x).ln()
+                + (1.0 + 1.0 / (8.0 * x) + 9.0 / (128.0 * x * x)).ln();
+            assert!((v.ln() - ln_ref).abs() < 1e-6, "I0({x}) = {v}");
+        }
     }
 }

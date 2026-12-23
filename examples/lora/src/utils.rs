@@ -927,7 +927,8 @@ pub fn build_upchirp_phase_coherent(
     let mut phase_increment = vec![0.0_f32; n_samples];
     let polarity = if upchirp { 1.0 } else { -1.0 };
     for (t, phase_increment_at_t) in phase_increment.iter_mut().enumerate().take(n_samples) {
-        let t_ds = t as f64 / (n * os_factor) as f64;
+        // evaluate the frequency at the sample midpoint, so a full chirp spans an integer number of cycles
+        let t_ds = (t as f64 + 0.5) / (n * os_factor) as f64;
         let tmp = t_ds - 0.5;
         let mut p = (
             tmp
@@ -1161,3 +1162,22 @@ pub trait DeinterleavedSymbol:
 
 impl DeinterleavedSymbol for DeinterleavedSymbolHardDecoding {}
 impl DeinterleavedSymbol for DeinterleavedSymbolSoftDecoding {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upchirp_has_no_frequency_offset() {
+        for sf in 5..=12 {
+            for os in [1, 2, 4, 8] {
+                let phase = build_upchirp_phase_coherent(0, sf, os, true, None, false);
+                let cycles = phase.iter().map(|p| *p as f64).sum::<f64>() / (2.0 * PI as f64);
+                assert!(
+                    (cycles - cycles.round()).abs() < 1e-3,
+                    "SF{sf} os {os}: {cycles} cycles"
+                );
+            }
+        }
+    }
+}
