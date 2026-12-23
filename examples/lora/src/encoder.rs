@@ -219,8 +219,7 @@ impl Encoder {
 
             let curr;
             if frame.len() <= sf_app {
-                curr = frame;
-                frame = Vec::new();
+                curr = std::mem::take(&mut frame);
             } else {
                 let t = frame.split_off(sf_app);
                 curr = frame;
