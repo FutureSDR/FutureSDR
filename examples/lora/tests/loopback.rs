@@ -165,3 +165,10 @@ fn sf7() -> Result<()> {
     let sf = SpreadingFactor::SF7;
     assert_loopback(sf, &payloads(4, 20), 8 * samples_per_symbol(sf), [0], 0.0)
 }
+
+#[test]
+fn sf7_sample_delays() -> Result<()> {
+    let sf = SpreadingFactor::SF7;
+    let sps = samples_per_symbol(sf);
+    assert_loopback(sf, &payloads(10, 20), 8 * sps, 0..2 * OS, 0.0)
+}
