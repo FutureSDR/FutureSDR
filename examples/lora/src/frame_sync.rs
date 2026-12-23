@@ -112,8 +112,8 @@ struct State {
     cfo_frac_correc: Vec<Complex32>, //< cfo frac correction vector
     down_val: Option<usize>,     //< value of the preamble downchirps
     tag_from_msg_handler_to_work_channel: (mpsc::Sender<Pmt>, mpsc::Receiver<Pmt>),
-    known_valid_net_ids: [[bool; 256]; 256],
-    known_valid_net_ids_reverse: [[bool; 256]; 256],
+    known_valid_net_ids: Vec<[bool; 256]>,
+    known_valid_net_ids_reverse: Vec<[bool; 256]>,
     net_id: [u16; 2],
     ready_to_detect: bool,
     net_id_caching_policy: NetIdCachingPolicy,
@@ -485,10 +485,8 @@ impl State {
         // STO_int is already at state of NetID 1 (due to re-synching via net_id), ignore additional int offset normally created by wrapping around the fractional offset
         if self.m_sto_frac > 0.5 {
             self.m_sto_frac -= 1.0;
-            items_to_consume += 1;
         } else if self.m_sto_frac <= -0.5 {
             self.m_sto_frac += 1.0;
-            items_to_consume -= 1;
         }
         // decim net id according to new sto_frac and sto int
         // start_off gives the offset in the net_id_samp vector required to be aligned in time (CFOint is equivalent to STOint at this point, since upchirp_val was forced to 0, and initial alignment has already been performed. note that CFOint here is only the remainder of STOint that needs to be re-aligned.)
@@ -680,13 +678,14 @@ impl State {
         // update sto_frac to its value at the payload beginning
         // self.m_sto_frac can now be slightly outside ]-0.5,0.5] samples
         self.m_sto_frac += self.sfo_hat * 4.25;
-        // STO_int (=k_hat - CFO_int) was last updated at start of netID -> shift sto_frac back into ]-0.5,0.5] range and add possible offset of one to STO_int (by consuming one sample more or less)
+        // STO_int (=k_hat - CFO_int) was last updated at start of netID -> shift sto_frac back into ]-0.5,0.5] range.
+        // sto_frac is in baseband samples and the read index is round(os * (0.5 - sto_frac)), so a wrap moves the read point by os input samples; compensate by consuming os samples less or more.
         if self.m_sto_frac > 0.5 {
             self.m_sto_frac -= 1.0;
-            items_to_consume += 1;
+            items_to_consume -= self.m_os_factor as isize;
         } else if self.m_sto_frac <= -0.5 {
             self.m_sto_frac += 1.0;
-            items_to_consume -= 1;
+            items_to_consume += self.m_os_factor as isize;
         }
         self.sfo_cum = ((self.m_sto_frac * self.m_os_factor as f32)
             - Self::my_roundf(self.m_sto_frac * self.m_os_factor as f32) as f32)
@@ -792,12 +791,10 @@ impl State {
         );
         match self.symbol_cnt {
             SyncState::NetId1 => {
-                if self.bin_idx.is_some()
-                    && (self.bin_idx.unwrap() == 0
-                        || self.bin_idx.unwrap() == 1
-                        || self.bin_idx.unwrap() == self.m_number_of_bins - 1)
+                if let Some(bin) = self.bin_idx
+                    && bin.min(self.m_number_of_bins - bin) <= MAX_UPCHIRP_DRIFT_BINS
                 {
-                    // look for additional upchirps. Won't work if network identifier 1 equals 2^sf-1, 0 or 1!
+                    // look for additional upchirps. Won't work if network identifier 1 is within MAX_UPCHIRP_DRIFT_BINS of 0!
                     let input_offset = (0.75 * self.m_samples_per_symbol as f32) as usize;
                     let count = self.m_samples_per_symbol / 4;
                     self.net_id_samp[0..count]
@@ -1046,6 +1043,9 @@ impl State {
 
 const ADDITIONAL_SAMPLES_FOR_NET_ID_RESYNCHING: usize = 4; // might need to consider os_factor
 const MAX_UNKNOWN_NET_ID_OFFSET: usize = 1;
+/// Maximum distance from bin 0 at which a symbol is still treated as an additional preamble upchirp.
+/// SFO makes the upchirp bin drift over the preamble. NetIDs are multiples of 8, so this stays unambiguous.
+const MAX_UPCHIRP_DRIFT_BINS: usize = 2;
 
 #[derive(Block)]
 #[message_inputs(bandwidth, center_freq, frame_info, payload_crc_result, poke)]
@@ -1093,8 +1093,8 @@ where
             panic!("Preamble length should be greater than 5!"); // only warning in original implementation
         }
         // NetID caching structure
-        let mut known_valid_net_ids: [[bool; 256]; 256] = [[false; 256]; 256];
-        let mut known_valid_net_ids_reverse: [[bool; 256]; 256] = [[false; 256]; 256];
+        let mut known_valid_net_ids = vec![[false; 256]; 256];
+        let mut known_valid_net_ids_reverse = vec![[false; 256]; 256];
         for sync_word in initial_sync_words {
             let sync_word_tmp = sync_word.verify_and_expand(sf).unwrap();
             known_valid_net_ids_reverse[sync_word_tmp[1]][sync_word_tmp[0]] = true;
@@ -1307,7 +1307,7 @@ where
                     self.s.ready_to_detect = false;
                 }
                 let m_symb_numb_tmp = 8_isize
-                    + ((2 * m_pay_len as isize - self.s.m_sf as isize
+                    + ((2 * m_pay_len as isize - Into::<usize>::into(self.s.m_sf) as isize
                         + if self.s.m_sf >= SpreadingFactor::SF7 {
                             2
                         } else {
