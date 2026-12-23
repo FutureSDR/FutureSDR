@@ -1307,7 +1307,7 @@ where
                     self.s.ready_to_detect = false;
                 }
                 let m_symb_numb_tmp = 8_isize
-                    + ((2 * m_pay_len as isize - self.s.m_sf as isize
+                    + ((2 * m_pay_len as isize - Into::<usize>::into(self.s.m_sf) as isize
                         + if self.s.m_sf >= SpreadingFactor::SF7 {
                             2
                         } else {
