@@ -112,8 +112,8 @@ struct State {
     cfo_frac_correc: Vec<Complex32>, //< cfo frac correction vector
     down_val: Option<usize>,     //< value of the preamble downchirps
     tag_from_msg_handler_to_work_channel: (mpsc::Sender<Pmt>, mpsc::Receiver<Pmt>),
-    known_valid_net_ids: [[bool; 256]; 256],
-    known_valid_net_ids_reverse: [[bool; 256]; 256],
+    known_valid_net_ids: Vec<[bool; 256]>,
+    known_valid_net_ids_reverse: Vec<[bool; 256]>,
     net_id: [u16; 2],
     ready_to_detect: bool,
     net_id_caching_policy: NetIdCachingPolicy,
@@ -1093,8 +1093,8 @@ where
             panic!("Preamble length should be greater than 5!"); // only warning in original implementation
         }
         // NetID caching structure
-        let mut known_valid_net_ids: [[bool; 256]; 256] = [[false; 256]; 256];
-        let mut known_valid_net_ids_reverse: [[bool; 256]; 256] = [[false; 256]; 256];
+        let mut known_valid_net_ids = vec![[false; 256]; 256];
+        let mut known_valid_net_ids_reverse = vec![[false; 256]; 256];
         for sync_word in initial_sync_words {
             let sync_word_tmp = sync_word.verify_and_expand(sf).unwrap();
             known_valid_net_ids_reverse[sync_word_tmp[1]][sync_word_tmp[0]] = true;
