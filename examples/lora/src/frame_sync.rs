@@ -791,12 +791,10 @@ impl State {
         );
         match self.symbol_cnt {
             SyncState::NetId1 => {
-                if self.bin_idx.is_some()
-                    && (self.bin_idx.unwrap() == 0
-                        || self.bin_idx.unwrap() == 1
-                        || self.bin_idx.unwrap() == self.m_number_of_bins - 1)
+                if let Some(bin) = self.bin_idx
+                    && bin.min(self.m_number_of_bins - bin) <= MAX_UPCHIRP_DRIFT_BINS
                 {
-                    // look for additional upchirps. Won't work if network identifier 1 equals 2^sf-1, 0 or 1!
+                    // look for additional upchirps. Won't work if network identifier 1 is within MAX_UPCHIRP_DRIFT_BINS of 0!
                     let input_offset = (0.75 * self.m_samples_per_symbol as f32) as usize;
                     let count = self.m_samples_per_symbol / 4;
                     self.net_id_samp[0..count]
@@ -1045,6 +1043,9 @@ impl State {
 
 const ADDITIONAL_SAMPLES_FOR_NET_ID_RESYNCHING: usize = 4; // might need to consider os_factor
 const MAX_UNKNOWN_NET_ID_OFFSET: usize = 1;
+/// Maximum distance from bin 0 at which a symbol is still treated as an additional preamble upchirp.
+/// SFO makes the upchirp bin drift over the preamble. NetIDs are multiples of 8, so this stays unambiguous.
+const MAX_UPCHIRP_DRIFT_BINS: usize = 2;
 
 #[derive(Block)]
 #[message_inputs(bandwidth, center_freq, frame_info, payload_crc_result, poke)]

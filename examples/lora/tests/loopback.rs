@@ -197,3 +197,11 @@ fn sf12_crystal_offset() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn sf12_preamble_drift() -> Result<()> {
+    // At this offset the last preamble upchirp drifts to bin N - 2.
+    let sf = SpreadingFactor::SF12;
+    let sps = samples_per_symbol(sf);
+    assert_loopback(sf, &payloads(3, 20), 8 * sps, 0..OS, -35.0)
+}
