@@ -179,3 +179,11 @@ fn sf7_back_to_back() -> Result<()> {
     let sps = samples_per_symbol(sf);
     assert_loopback(sf, &payloads(10, 29), 2 * sps, [0], 0.0)
 }
+
+#[test]
+fn sf7_short_payloads() -> Result<()> {
+    let sf = SpreadingFactor::SF7;
+    let sps = samples_per_symbol(sf);
+    let sent = vec![vec![0x42], vec![0x12, 0x34], vec![0x56]];
+    assert_loopback(sf, &sent, 8 * sps, [0], 0.0)
+}

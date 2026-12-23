@@ -117,13 +117,11 @@ impl Encoder {
     }
 
     fn crc(mut frame: Vec<u8>, payload: &[u8]) -> Vec<u8> {
-        let mut crc: u16 = 0x0000;
-        let payload_len = payload.len();
-        for i in payload.iter().take(payload_len - 2) {
-            crc = Self::crc16(crc, *i);
-        }
-        // XOR the CRC with the last 2 data bytes
-        crc = crc ^ (payload[payload_len - 1] as u16) ^ ((payload[payload_len - 2] as u16) << 8);
+        // CRC over all but the last 2 payload bytes, XORed with the last 2 payload bytes.
+        // Payloads shorter than 2 bytes are treated as zero-padded at the front.
+        let (data, tail) = payload.split_at(payload.len().saturating_sub(2));
+        let tail = tail.iter().fold(0, |acc, b| (acc << 8) | *b as u16);
+        let crc = data.iter().fold(0, |crc, b| Self::crc16(crc, *b)) ^ tail;
         frame.push((crc & 0x000F) as u8);
         frame.push(((crc & 0x00F0) >> 4) as u8);
         frame.push(((crc & 0x0F00) >> 8) as u8);
@@ -281,5 +279,20 @@ impl Encoder {
             ) as u16;
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crc_handles_short_payloads() {
+        // CRC nibbles are appended least significant first
+        assert_eq!(Encoder::crc(vec![], &[]), [0, 0, 0, 0]);
+        assert_eq!(Encoder::crc(vec![], &[0x42]), [2, 4, 0, 0]);
+        assert_eq!(Encoder::crc(vec![], &[0x12, 0x34]), [4, 3, 2, 1]);
+        // CRC-16/XMODEM(0x01) = 0x1021, XORed with 0x0203
+        assert_eq!(Encoder::crc(vec![], &[0x01, 0x02, 0x03]), [2, 2, 2, 1]);
     }
 }

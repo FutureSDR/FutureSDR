@@ -59,25 +59,20 @@ impl Decoder {
             let high_nib = frame.nibbles[l - 1];
             dewhitened.push((high_nib << 4) | low_nib);
 
-            let l = dewhitened.len();
-            if l < 4 {
-                info!("crc check failed: payload length too small to compute crc");
+            let (payload, received) = dewhitened.split_at(dewhitened.len() - 2);
+            // CRC over all but the last 2 payload bytes, XORed with the last 2 payload bytes.
+            // Payloads shorter than 2 bytes are treated as zero-padded at the front.
+            let (data, tail) = payload.split_at(payload.len().saturating_sub(2));
+            let tail = tail.iter().fold(0, |acc, b| (acc << 8) | *b as u16);
+            let crc = Self::crc16(data) ^ tail;
+            let crc_valid = u16::from_le_bytes([received[0], received[1]]) == crc;
+            mo.post("crc_check", Pmt::Bool(crc_valid)).await.unwrap();
+            if !crc_valid {
+                info!("crc check failed");
                 false
             } else {
-                let mut crc = Self::crc16(&dewhitened[0..l - 4]);
-                // XOR the obtained CRC with the last 2 data bytes
-                crc = crc ^ dewhitened[l - 3] as u16 ^ ((dewhitened[l - 4] as u16) << 8);
-                let crc_valid: bool =
-                    ((dewhitened[l - 2] as u16) + ((dewhitened[l - 1] as u16) << 8)) as i32
-                        == crc as i32;
-                mo.post("crc_check", Pmt::Bool(crc_valid)).await.unwrap();
-                if !crc_valid {
-                    info!("crc check failed");
-                    false
-                } else {
-                    info!("crc check passed");
-                    true
-                }
+                info!("crc check passed");
+                true
             }
         } else {
             true
