@@ -485,10 +485,8 @@ impl State {
         // STO_int is already at state of NetID 1 (due to re-synching via net_id), ignore additional int offset normally created by wrapping around the fractional offset
         if self.m_sto_frac > 0.5 {
             self.m_sto_frac -= 1.0;
-            items_to_consume += 1;
         } else if self.m_sto_frac <= -0.5 {
             self.m_sto_frac += 1.0;
-            items_to_consume -= 1;
         }
         // decim net id according to new sto_frac and sto int
         // start_off gives the offset in the net_id_samp vector required to be aligned in time (CFOint is equivalent to STOint at this point, since upchirp_val was forced to 0, and initial alignment has already been performed. note that CFOint here is only the remainder of STOint that needs to be re-aligned.)
@@ -680,13 +678,14 @@ impl State {
         // update sto_frac to its value at the payload beginning
         // self.m_sto_frac can now be slightly outside ]-0.5,0.5] samples
         self.m_sto_frac += self.sfo_hat * 4.25;
-        // STO_int (=k_hat - CFO_int) was last updated at start of netID -> shift sto_frac back into ]-0.5,0.5] range and add possible offset of one to STO_int (by consuming one sample more or less)
+        // STO_int (=k_hat - CFO_int) was last updated at start of netID -> shift sto_frac back into ]-0.5,0.5] range.
+        // sto_frac is in baseband samples and the read index is round(os * (0.5 - sto_frac)), so a wrap moves the read point by os input samples; compensate by consuming os samples less or more.
         if self.m_sto_frac > 0.5 {
             self.m_sto_frac -= 1.0;
-            items_to_consume += 1;
+            items_to_consume -= self.m_os_factor as isize;
         } else if self.m_sto_frac <= -0.5 {
             self.m_sto_frac += 1.0;
-            items_to_consume -= 1;
+            items_to_consume += self.m_os_factor as isize;
         }
         self.sfo_cum = ((self.m_sto_frac * self.m_os_factor as f32)
             - Self::my_roundf(self.m_sto_frac * self.m_os_factor as f32) as f32)
